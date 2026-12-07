@@ -99,9 +99,10 @@ pub const StreamHandler = struct {
     /// them asked long ago and a late answer lands in its input as junk.
     ///
     /// It also prevents a hang: replay runs on the IO thread before its
-    /// event loop starts, so nothing drains the termio mailbox yet. Enough
-    /// queries in the replay fill that mailbox, and the IO thread then
-    /// blocks forever waiting on itself.
+    /// event loop starts, so nothing drains the termio mailbox yet. Any
+    /// message sent to it during replay counts toward filling it, and once
+    /// it is full the IO thread blocks forever waiting on itself. So replay
+    /// sends the IO thread nothing; the caller applies the end state after.
     replaying: bool = false,
 
     pub const Stream = terminal.Stream(StreamHandler);
@@ -175,20 +176,13 @@ pub const StreamHandler = struct {
     }
 
     inline fn messageWriter(self: *StreamHandler, msg: termio.Message) void {
-        // During replay, drop everything that answers the program. State
-        // changes (linefeed mode, synchronized output) still go through,
-        // and there are too few of those to fill the mailbox.
-        if (self.replaying) switch (msg) {
-            .write_small,
-            .write_stable,
-            .write_alloc,
-            .size_report,
-            .color_scheme_report,
-            .visibility_report,
-            .focused,
-            => return msg.deinit(),
-            else => {},
-        };
+        // During replay, send nothing: see `replaying`. Replies are stale,
+        // and the state messages are not rare. TUIs wrap every frame in
+        // synchronized output, so a replayed session carries one
+        // start_synchronized_output per frame drawn while detached, which
+        // filled the mailbox and hung the IO thread on its own queue.
+        // Termio applies the end state (linefeed mode) after replay.
+        if (self.replaying) return msg.deinit();
 
         self.termio_mailbox.send(msg, self.renderer_state.mutex);
         self.termio_messaged = true;
@@ -2129,7 +2123,7 @@ test "kitty clipboard write: oversized text replies EFBIG" {
     try testing.expect(mailbox.spsc.queue.pop(global.io()) == null);
 }
 
-test "replay drops replies so a full mailbox can't hang the IO thread" {
+test "replay sends the IO thread nothing so a full mailbox can't hang it" {
     const testing = std.testing;
 
     var mailbox = try termio.Mailbox.initSPSC(testing.allocator);
@@ -2160,11 +2154,13 @@ test "replay drops replies so a full mailbox can't hang the IO thread" {
         handler.messageWriter(.{ .size_report = .mode_2048 });
     }
 
-    // State changes still go through.
-    handler.messageWriter(.{ .linefeed_mode = true });
-    const msg = mailbox.spsc.queue.pop(global.io()).?;
-    defer msg.deinit();
-    try testing.expect(msg == .linefeed_mode);
+    // State messages are dropped too. A TUI sends one synchronized output
+    // start per frame, so a long replay carries far more than fit.
+    for (0..1000) |_| {
+        handler.messageWriter(.{ .start_synchronized_output = {} });
+        handler.messageWriter(.{ .linefeed_mode = true });
+    }
+
     try testing.expect(mailbox.spsc.queue.pop(global.io()) == null);
 }
 

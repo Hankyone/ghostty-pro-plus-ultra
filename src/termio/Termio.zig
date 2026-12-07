@@ -399,6 +399,15 @@ pub fn threadEnter(
     try self.backend.threadEnter(self.alloc, self, data);
     errdefer self.backend.threadExit(data);
 
+    // A reattached pane replays its output during backend threadEnter, and
+    // replay sends no linefeed_mode messages (see StreamHandler.replaying).
+    // Take the mode it ended in.
+    {
+        self.renderer_state.mutex.lockUncancelable(global.io());
+        defer self.renderer_state.mutex.unlock(global.io());
+        thread.flags.linefeed_mode = self.terminal.modes.get(.linefeed);
+    }
+
     // If we have inputs, then queue them all up.
     for (inputs orelse &.{}) |input| switch (input) {
         .string => |v| self.queueWrite(data, v, false) catch |err| {

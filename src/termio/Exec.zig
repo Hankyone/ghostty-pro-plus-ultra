@@ -153,6 +153,12 @@ pub fn threadEnter(
             defer handler.replaying = false;
             io.processOutput(session.replay);
             log.info("replayed {d} bytes into reattached pane", .{session.replay.len});
+
+            // Replay sent no start_synchronized_output, so no reset timer
+            // guards a frame the buffer ended in the middle of. That frame
+            // is stale anyway, and the program redraws after the nudge
+            // below, so show the screen now instead of waiting on it.
+            io.resetSynchronizedOutput();
         }
         if (session.dropped > 0) log.warn(
             "keeper dropped {d} bytes while detached; scrollback is short by that much",
