@@ -257,8 +257,14 @@ rm -f "$DMG_NAME" ./Ghostty*.dmg
 DMG_STAGE=$(mktemp -d)
 trap 'rm -rf "$DMG_STAGE"' EXIT
 cp -R "$APP" "$DMG_STAGE/"
+#
+# APFS, not the HFS+ default: HFS+ rewrites accented file names into
+# decomposed Unicode, so a theme like "Monet — Nymphéas" no longer matches
+# the name sealed in the app's signature and notarization rejects the
+# binary as "signature invalid". APFS keeps names byte for byte.
 npx create-dmg \
     --skip-jenkins \
+    --filesystem APFS \
     --volname "Ghostty Pro Plus Ultra" \
     --app-drop-link 425 185 \
     --codesign "$CERT_NAME" \
