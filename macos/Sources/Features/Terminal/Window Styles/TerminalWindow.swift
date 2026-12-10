@@ -22,8 +22,8 @@ class TerminalWindow: NSWindow {
     /// Reset split zoom button in titlebar
     private let resetZoomAccessory = NSTitlebarAccessoryViewController()
 
-    /// Update notification UI in titlebar
-    private let updateAccessory = NSTitlebarAccessoryViewController()
+    /// Pill (updates and other prompts) in the titlebar
+    private let pillAccessory = NSTitlebarAccessoryViewController()
 
     /// Visual indicator that mirrors the selected tab color.
     private lazy var tabColorIndicator: NSHostingView<TabColorIndicatorView> = {
@@ -44,6 +44,7 @@ class TerminalWindow: NSWindow {
         delegate: self
     )
 
+<<<<<<< HEAD
     /// Whether this window supports the update accessory. If this is false, then views within this
     /// window should determine how to show update notifications via the content overlay instead.
     var supportsUpdateAccessory: Bool {
@@ -51,6 +52,13 @@ class TerminalWindow: NSWindow {
         // when the window has a sidebar, causing unresponsive buttons.
         // The content overlay (UpdateOverlay in TerminalView) works correctly.
         false
+=======
+    /// Whether this window supports the pill accessory. If this is false, then views within this
+    /// window should determine how to show the pill.
+    var supportsPillAccessory: Bool {
+        // Native window supports it.
+        true
+>>>>>>> upstream/main
     }
 
     /// Glass effect view for liquid glass background when transparency is enabled
@@ -174,15 +182,15 @@ class TerminalWindow: NSWindow {
             addTitlebarAccessoryViewController(resetZoomAccessory)
             resetZoomAccessory.view.translatesAutoresizingMaskIntoConstraints = false
 
-            // Create update notification accessory
-            if supportsUpdateAccessory {
-                updateAccessory.layoutAttribute = .right
-                updateAccessory.view = NonDraggableHostingView(rootView: UpdateAccessoryView(
+            // Create the pill accessory
+            if supportsPillAccessory {
+                pillAccessory.layoutAttribute = .right
+                pillAccessory.view = NonDraggableHostingView(rootView: PillAccessoryView(
                     viewModel: viewModel,
-                    model: appDelegate.updateViewModel
+                    center: appDelegate.pillCenter
                 ))
-                addTitlebarAccessoryViewController(updateAccessory)
-                updateAccessory.view.translatesAutoresizingMaskIntoConstraints = false
+                addTitlebarAccessoryViewController(pillAccessory)
+                pillAccessory.view.translatesAutoresizingMaskIntoConstraints = false
             }
         }
 
@@ -360,7 +368,7 @@ class TerminalWindow: NSWindow {
             removeTitlebarAccessoryViewController(at: idx)
         }
 
-        // We don't need to do this with the update accessory. I don't know why but
+        // We don't need to do this with the pill accessory. I don't know why but
         // everything works fine.
     }
 
@@ -900,14 +908,14 @@ extension TerminalWindow {
         }
     }
 
-    /// A pill-shaped button that displays update status and provides access to update actions.
-    struct UpdateAccessoryView: View {
+    /// Shows the current pill in the titlebar.
+    struct PillAccessoryView: View {
         @ObservedObject var viewModel: ViewModel
-        @ObservedObject var model: UpdateViewModel
+        let center: PillCenter
 
         var body: some View {
             // We use the same top/trailing padding so that it hugs the same.
-            UpdatePill(model: model)
+            PillHost(center: center)
                 .padding(.top, viewModel.accessoryTopPadding)
                 .padding(.trailing, viewModel.accessoryTopPadding)
         }
