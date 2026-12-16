@@ -434,10 +434,12 @@ enum SidebarGitActions {
         func snapshot() -> (stdout: String, stderr: String, truncated: Bool) {
             lock.lock()
             defer { lock.unlock() }
-            let out = String(data: stdout, encoding: .utf8)
-                ?? String(decoding: stdout, as: UTF8.self)
-            let err = String(data: stderr, encoding: .utf8)
-                ?? String(decoding: stderr, as: UTF8.self)
+            // Lossy on purpose: invalid UTF-8 becomes U+FFFD instead of
+            // dropping the whole output.
+            // swiftlint:disable:next optional_data_string_conversion
+            let out = String(decoding: stdout, as: UTF8.self)
+            // swiftlint:disable:next optional_data_string_conversion
+            let err = String(decoding: stderr, as: UTF8.self)
             return (out, err, truncated)
         }
     }

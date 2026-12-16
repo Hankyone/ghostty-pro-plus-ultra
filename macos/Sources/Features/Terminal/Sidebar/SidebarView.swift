@@ -644,12 +644,12 @@ private struct ProjectHeader: View {
     let isCollapsed: Bool
     let isHovered: Bool
     /// Called to open a new tab. A nil agent opens a plain terminal.
-    var onNewTab: ((SidebarTabManager.AgentType?) -> Void)? = nil
+    var onNewTab: ((SidebarTabManager.AgentType?) -> Void)?
     @ObservedObject private var agentDetector = AgentDetector.shared
-    var onGitCommit: (() -> Void)? = nil
-    var onGitPush: (() -> Void)? = nil
-    var onGitCommitAndPush: (() -> Void)? = nil
-    var gitActionStatus: SidebarTabManager.GitActionStatus? = nil
+    var onGitCommit: (() -> Void)?
+    var onGitPush: (() -> Void)?
+    var onGitCommitAndPush: (() -> Void)?
+    var gitActionStatus: SidebarTabManager.GitActionStatus?
     @State private var isNewTabHovered = false
 
     private var gitActionInProgress: Bool {

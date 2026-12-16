@@ -15,7 +15,7 @@ struct AboutIconView: View {
     var body: some View {
         Image("AppIconImage")
             .resizable()
-            .aspectRatio(contentMode: .fit)
+            .scaledToFit()
             .frame(height: 128)
             .scaleEffect(isPressed ? 0.94 : (isHovering ? 1.06 : 1.0))
             .shadow(

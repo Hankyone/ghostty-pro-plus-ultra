@@ -640,6 +640,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         let newTheme = config.sidebarTheme
         sidebarHostingView.rootView = SidebarView(
             tabManager: sidebarTabManager,
+            // swiftlint:disable:next force_cast
             updateViewModel: (NSApp.delegate as! AppDelegate).updateViewModel,
             theme: newTheme,
             fields: config.sidebarFields
@@ -1262,6 +1263,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // tap gestures on tab rows) would start dragging the window instead.
         let sidebarHostingView = NonDraggableHostingView(rootView: SidebarView(
             tabManager: tabManager,
+            // swiftlint:disable:next force_cast
             updateViewModel: (NSApp.delegate as! AppDelegate).updateViewModel,
             theme: ghostty.config.sidebarTheme,
             fields: ghostty.config.sidebarFields

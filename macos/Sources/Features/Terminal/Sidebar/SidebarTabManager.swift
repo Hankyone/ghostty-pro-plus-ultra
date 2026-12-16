@@ -76,8 +76,8 @@ class SidebarTabManager: ObservableObject {
             // Strip bell emoji prefix (sidebar has its own attention indicator)
             // and ghost emoji prefix (default Ghostty window title). Note:
             // dropFirst counts Characters, so each emoji+space prefix is 2.
-            for prefix in ["\u{1F514} ", "\u{1F47B} "] {
-                if t.hasPrefix(prefix) { t = String(t.dropFirst(prefix.count)) }
+            for prefix in ["\u{1F514} ", "\u{1F47B} "] where t.hasPrefix(prefix) {
+                t = String(t.dropFirst(prefix.count))
             }
             // If title is just "Ghostty" or empty after stripping, use directory name
             if t.isEmpty || t == "Ghostty" {
@@ -504,10 +504,8 @@ class SidebarTabManager: ObservableObject {
         /// Detect which agent is running for a set of status entries.
         /// Returns the first matching agent (agents are mutually exclusive).
         static func detect(from entries: [TabMetadataStore.StatusEntry]) -> AgentType? {
-            for agent in allCases {
-                if entries.contains(where: { $0.key == agent.sessionKey }) {
-                    return agent
-                }
+            for agent in allCases where entries.contains(where: { $0.key == agent.sessionKey }) {
+                return agent
             }
             return nil
         }

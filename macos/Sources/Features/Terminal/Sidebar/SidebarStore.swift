@@ -469,7 +469,7 @@ final class SidebarStore {
     /// 4. **Shell integration**: `command-failed` (nonzero exit while the
     ///    tab wasn't being watched, cleared on visit) and `process-running`
     ///    (any foreground command → quiet "working" dot).
-    private func computeIndicator(
+    private func computeIndicator( // swiftlint:disable:this function_parameter_count
         entries: [TabMetadataStore.StatusEntry],
         agent: AgentType?,
         activity: AgentTranscriptWatcher.Activity?,
@@ -672,10 +672,8 @@ final class SidebarStore {
         guard !trimmed.isEmpty else { return .quiet }
         let tail = String(trimmed.suffix(500))
         let range = NSRange(tail.startIndex..<tail.endIndex, in: tail)
-        for regex in Self.needsInputPatterns {
-            if regex.firstMatch(in: tail, options: [], range: range) != nil {
-                return .needsInput
-            }
+        for regex in Self.needsInputPatterns where regex.firstMatch(in: tail, options: [], range: range) != nil {
+            return .needsInput
         }
         return .quiet
     }
