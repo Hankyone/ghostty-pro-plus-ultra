@@ -6,13 +6,13 @@
     <description>Updates for Ghostty Pro Plus Ultra</description>
     <language>en</language>
     <item>
-      <title>Version 1.7.2</title>
-      <pubDate>Mon, 07 Dec 2026 04:42:07 +0000</pubDate>
-      <sparkle:version>19462</sparkle:version>
-      <sparkle:shortVersionString>1.7.2</sparkle:shortVersionString>
+      <title>Version 1.7.3</title>
+      <pubDate>Wed, 16 Dec 2026 22:14:56 +0000</pubDate>
+      <sparkle:version>19541</sparkle:version>
+      <sparkle:shortVersionString>1.7.3</sparkle:shortVersionString>
       <enclosure
-        url="https://github.com/Hankyone/ghostty-pro-plus-ultra/releases/download/ppu-v1.7.2/GhosttyProPlusUltra-1.7.2.dmg"
-        sparkle:edSignature="k02MofIEPw8nZ2TMpMiGJoD4HsLGd33aw9ZehYOs11n+k5lzl5ezATM6OZSyLgR7kUv0td2DXS/cVoEDHIkLCQ==" length="26097031"
+        url="https://github.com/Hankyone/ghostty-pro-plus-ultra/releases/download/ppu-v1.7.3/GhosttyProPlusUltra-1.7.3.dmg"
+        sparkle:edSignature="Ouh+nO84MuSmn3WbowKRuL2MzMg6SYxYl4IQfhtmtu5F4IkqLGbDOblKgtTF1jZaPMfT7J58oVI8j4L0J2OlDA==" length="26166118"
         type="application/octet-stream" />
     </item>
   </channel>
