@@ -6,13 +6,10 @@ import SwiftUI
 ///   - "Downloading/Preparing" → shows progress (click to cancel)
 ///   - "Install and Relaunch" → click to restart
 ///   - "Update Failed" → click to retry
-///   - "No Updates" → auto-dismisses after 5s
+///   - "No Updates" → auto-dismisses after 5s (handled by UpdateBadge)
 struct UpdatePill: View {
     /// The update view model that provides the current state and information
     @ObservedObject var model: UpdateViewModel
-
-    /// Task for auto-dismissing the "No Updates" state
-    @State private var resetTask: Task<Void, Never>?
 
     /// The font used for the pill text
     private let textFont = NSFont.systemFont(ofSize: 11, weight: .medium)
@@ -21,19 +18,6 @@ struct UpdatePill: View {
         if !model.state.isHidden {
             pillButton
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                .onChange(of: model.state) { newState in
-                    resetTask?.cancel()
-                    if case .notFound(let notFound) = newState {
-                        resetTask = Task {
-                            try? await Task.sleep(for: .seconds(5))
-                            guard !Task.isCancelled, case .notFound = model.state else { return }
-                            model.state = .idle
-                            notFound.acknowledgement()
-                        }
-                    } else {
-                        resetTask = nil
-                    }
-                }
         }
     }
 

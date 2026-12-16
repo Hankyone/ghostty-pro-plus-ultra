@@ -33,8 +33,8 @@ protocol TerminalViewModel: ObservableObject {
     /// The command palette state.
     var commandPaletteIsShowing: Bool { get set }
 
-    /// The update overlay should be visible.
-    var updateOverlayIsVisible: Bool { get }
+    /// The pill overlay should be visible.
+    var pillOverlayIsVisible: Bool { get }
 }
 
 /// The main terminal view. This terminal view supports splits.
@@ -125,7 +125,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
     }
 }
 
-private struct UpdateOverlay: View {
+private struct PillOverlay: View {
     var body: some View {
         if let appDelegate = NSApp.delegate as? AppDelegate {
             VStack {
@@ -133,7 +133,7 @@ private struct UpdateOverlay: View {
 
                 HStack {
                     Spacer()
-                    UpdatePill(model: appDelegate.updateViewModel)
+                    PillHost(center: appDelegate.pillCenter)
                         .padding(.bottom, 9)
                         .padding(.trailing, 9)
                 }
