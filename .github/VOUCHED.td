@@ -208,6 +208,7 @@ jake-stewart
 jakeriksen
 -jamesarch Bad AI etiquette
 jamylak
+janhejzl
 jarred-sumner
 jcollie
 jesusvazquez
@@ -445,6 +446,7 @@ voidnv
 williamhcarter
 wyounas
 xandris
+xd009642
 yabbal
 yak3d
 yamshta
