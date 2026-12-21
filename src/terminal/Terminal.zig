@@ -3159,6 +3159,10 @@ fn indexScrollWithImages(
     self: *Terminal,
     comptime op: kitty.graphics.ImageStorage.ScrollOp,
 ) !void {
+    // Must be deferred first so that it runs after the scroll state ends.
+    const first_page = self.screens.active.pages.pages.first;
+    defer self.kittyScrollReap(first_page);
+
     var kitty_scroll = self.kittyScrollMarginsBegin(-1, op);
     defer if (kitty_scroll) |*state| state.end();
     switch (op) {
@@ -3179,6 +3183,15 @@ else
         }
     };
 
+/// Reap kitty image placements if a scroll pruned history. `first_page` is
+/// the first page from before the scroll. Pruning always removes it.
+fn kittyScrollReap(self: *Terminal, first_page: ?*PageList.List.Node) void {
+    @branchHint(.cold);
+    const screen: *Screen = self.screens.active;
+    if (screen.pages.pages.first == first_page) return;
+    screen.kitty_images.reapGarbagePlacements(self.io(), screen);
+}
+
 /// Begin adjusting kitty image placements for a scroll of the
 /// scrolling region by delta rows (negative moves content up). If
 /// adjustment is needed this returns state whose end() must be called
@@ -3186,7 +3199,8 @@ else
 /// ImageStorage.scrollMarginsBegin for why this is two phases). This
 /// returns null when the scrolling region is the full screen, because
 /// placements then follow their anchored rows via pin tracking which
-/// matches kitty's marginless behavior.
+/// matches kitty's marginless behavior. The exception is scrolling up
+/// without scrollback, where the anchored rows are lost.
 ///
 /// Callers must comptime-gate on build_options.kitty_graphics and
 /// check that placements exist before calling, which keeps the cost
@@ -3198,14 +3212,18 @@ fn kittyScrollMarginsBegin(
 ) ?kitty.graphics.ImageStorage.ScrollMargins {
     @branchHint(.cold);
 
+    const screen: *Screen = self.screens.active;
+
     // Full-screen scrolls need no adjustment: placements follow their
     // anchored rows (possibly into the scrollback) via pin tracking.
+    // Without scrollback there's nowhere to follow the top rows to when
+    // they scroll off, so those placements must be clipped or deleted.
     if (self.scrolling_region.top == 0 and
         self.scrolling_region.bottom == self.rows - 1 and
         self.scrolling_region.left == 0 and
-        self.scrolling_region.right == self.cols - 1) return null;
+        self.scrolling_region.right == self.cols - 1 and
+        (delta > 0 or !screen.no_scrollback)) return null;
 
-    const screen: *Screen = self.screens.active;
     return screen.kitty_images.scrollMarginsBegin(
         self.io(),
         self,
@@ -3423,6 +3441,16 @@ pub fn scrollUp(self: *Terminal, count: usize) !void {
     // adjusting around the scroll. Note this wraps scrollUp and NOT
     // deleteLines: kitty scrolls images for SU/IND but leaves them
     // alone for IL/DL.
+    //
+    // The reap must be deferred first so that it runs after the scroll
+    // state ends.
+    const first_page = self.screens.active.pages.pages.first;
+    defer if (comptime build_options.kitty_graphics) {
+        if (self.screens.active.kitty_images.placements.count() != 0) {
+            @branchHint(.unlikely);
+            self.kittyScrollReap(first_page);
+        }
+    };
     var kitty_scroll: ?KittyScrollMargins = null;
     defer if (kitty_scroll) |*state| state.end();
     if (comptime build_options.kitty_graphics) {
@@ -4658,7 +4686,13 @@ pub fn eraseDisplay(
             assert(!self.screens.active.cursor.pending_wrap);
         },
 
-        .scrollback => self.screens.active.eraseHistory(null),
+        .scrollback => {
+            const screen = self.screens.active;
+            screen.eraseHistory(null);
+            if (comptime build_options.kitty_graphics) {
+                screen.kitty_images.deleteUnplacedImages(self.io(), screen.alloc);
+            }
+        },
     }
 }
 
@@ -4920,37 +4954,39 @@ pub const DeccolmMode = enum(u1) {
     @"132_cols" = 1,
 };
 
-/// DECCOLM changes the terminal width between 80 and 132 columns. This
-/// function call will do NOTHING unless `setDeccolmSupported` has been
-/// called with "true".
-///
-/// This breaks the expectation around modern terminals that they resize
-/// with the window. This will fix the grid at either 80 or 132 columns.
-/// The rows will continue to be variable.
-pub fn deccolm(self: *Terminal, alloc: Allocator, mode: DeccolmMode) !void {
+/// DECCOLM requests a window width of 80 or 132 columns when DEC mode
+/// 40 is enabled. The screen is cleared, margins reset and cursor homed
+/// even if the caller ignores the resize request.
+pub fn deccolm(self: *Terminal, mode: DeccolmMode) ?Stream.Action.ResizeWindow {
     // If DEC mode 40 isn't enabled, then this is ignored. We also make
     // sure that we don't have deccolm set because we want to fully ignore
     // set mode.
     if (!self.modes.get(.enable_mode_3)) {
         self.modes.set(.@"132_column", false);
-        return;
+        return null;
     }
 
     // Enable it
     self.modes.set(.@"132_column", mode == .@"132_cols");
 
-    // Resize to the requested size
-    try self.resize(alloc, .{
-        .cols = switch (mode) {
+    self.scrolling_region = .{
+        .top = 0,
+        .bottom = self.rows - 1,
+        .left = 0,
+        .right = self.cols - 1,
+    };
+
+    // Erase our display and move our cursor.
+    self.eraseScreen();
+    self.setCursorPos(1, 1);
+
+    return .{
+        .rows = 0,
+        .columns = switch (mode) {
             .@"132_cols" => 132,
             .@"80_cols" => 80,
         },
-        .rows = self.rows,
-    });
-
-    // Erase our display and move our cursor.
-    self.eraseDisplay(.complete, false);
-    self.setCursorPos(1, 1);
+    };
 }
 
 /// A terminal resize expressed in cells with optional per-cell pixel
@@ -5865,7 +5901,7 @@ pub fn switchScreenMode(
         // If we're disabling 1047 and we're on alt screen then
         // we clear the screen.
         .@"1047" => if (!enabled and self.screens.active_key == .alternate) {
-            self.eraseAlternate();
+            self.eraseScreen();
         },
 
         // 1049 unconditionally saves the cursor on enabling, even
@@ -5915,7 +5951,7 @@ pub fn switchScreenMode(
                 };
             }
 
-            self.eraseAlternate();
+            self.eraseScreen();
         } else {
             assert(self.screens.active_key == .primary);
             self.restoreCursor();
@@ -5923,12 +5959,11 @@ pub fn switchScreenMode(
     }
 }
 
-/// Erase the whole alternate screen for a mode 1047 or 1049 switch.
+/// Erase the whole active screen for a mode 1047 or 1049 switch or DECCOLM.
 ///
 /// Unlike ED 2 this also erases protected cells, so nothing an earlier
 /// program protected can show up in the next one. xterm does the same.
-fn eraseAlternate(self: *Terminal) void {
-    assert(self.screens.active_key == .alternate);
+fn eraseScreen(self: *Terminal) void {
     const screen: *Screen = self.screens.active;
     screen.clearRows(.{ .active = .{} }, null, false);
     screen.cursor.pending_wrap = false;
@@ -19396,21 +19431,24 @@ test "Terminal: DECCOLM without DEC mode 40" {
     defer t.deinit(alloc);
 
     t.modes.set(.@"132_column", true);
-    try t.deccolm(alloc, .@"132_cols");
+    try testing.expect(t.deccolm(.@"132_cols") == null);
     try testing.expectEqual(@as(usize, 5), t.cols);
     try testing.expectEqual(@as(usize, 5), t.rows);
     try testing.expect(!t.modes.get(.@"132_column"));
 }
 
-test "Terminal: DECCOLM unset" {
+test "Terminal: DECCOLM requests a resize without changing the grid" {
     const alloc = testing.allocator;
     const io_impl = testing.io;
     var t = try init(io_impl, alloc, .{ .rows = 5, .cols = 5 });
     defer t.deinit(alloc);
 
     t.modes.set(.enable_mode_3, true);
-    try t.deccolm(alloc, .@"80_cols");
-    try testing.expectEqual(@as(usize, 80), t.cols);
+    try testing.expectEqual(132, t.deccolm(.@"132_cols").?.columns);
+    try testing.expect(t.modes.get(.@"132_column"));
+    try testing.expectEqual(80, t.deccolm(.@"80_cols").?.columns);
+    try testing.expect(!t.modes.get(.@"132_column"));
+    try testing.expectEqual(@as(usize, 5), t.cols);
     try testing.expectEqual(@as(usize, 5), t.rows);
 }
 
@@ -19424,10 +19462,25 @@ test "Terminal: DECCOLM resets pending wrap" {
     try testing.expect(t.screens.active.cursor.pending_wrap);
 
     t.modes.set(.enable_mode_3, true);
-    try t.deccolm(alloc, .@"80_cols");
-    try testing.expectEqual(@as(usize, 80), t.cols);
-    try testing.expectEqual(@as(usize, 5), t.rows);
+    _ = t.deccolm(.@"80_cols");
     try testing.expect(!t.screens.active.cursor.pending_wrap);
+}
+
+test "Terminal: DECCOLM erases protected cells" {
+    const alloc = testing.allocator;
+    const io_impl = testing.io;
+    var t = try init(io_impl, alloc, .{ .rows = 5, .cols = 5 });
+    defer t.deinit(alloc);
+
+    t.setProtectedMode(.iso);
+    for ("ABC") |c| try t.print(c);
+
+    t.modes.set(.enable_mode_3, true);
+    _ = t.deccolm(.@"132_cols");
+
+    const str = try t.plainString(alloc);
+    defer alloc.free(str);
+    try testing.expectEqualStrings("", str);
 }
 
 test "Terminal: DECCOLM preserves SGR bg" {
@@ -19442,7 +19495,7 @@ test "Terminal: DECCOLM preserves SGR bg" {
         .b = 0,
     } });
     t.modes.set(.enable_mode_3, true);
-    try t.deccolm(alloc, .@"80_cols");
+    _ = t.deccolm(.@"80_cols");
 
     {
         const list_cell = t.screens.active.pages.getCell(.{ .active = .{ .x = 0, .y = 0 } }).?;
@@ -19463,16 +19516,20 @@ test "Terminal: DECCOLM resets scroll region" {
 
     t.modes.set(.enable_left_and_right_margin, true);
     t.setTopAndBottomMargin(2, 3);
-    t.setLeftAndRightMargin(3, 5);
+    t.setLeftAndRightMargin(3, 4);
+    t.modes.set(.origin, true);
+    t.setCursorPos(1, 1);
 
     t.modes.set(.enable_mode_3, true);
-    try t.deccolm(alloc, .@"80_cols");
+    _ = t.deccolm(.@"80_cols");
 
     try testing.expect(t.modes.get(.enable_left_and_right_margin));
     try testing.expectEqual(@as(usize, 0), t.scrolling_region.top);
     try testing.expectEqual(@as(usize, 4), t.scrolling_region.bottom);
     try testing.expectEqual(@as(usize, 0), t.scrolling_region.left);
-    try testing.expectEqual(@as(usize, 79), t.scrolling_region.right);
+    try testing.expectEqual(@as(usize, 4), t.scrolling_region.right);
+    try testing.expectEqual(0, t.screens.active.cursor.x);
+    try testing.expectEqual(0, t.screens.active.cursor.y);
 }
 
 test "Terminal: mode 47 alt screen plain" {
