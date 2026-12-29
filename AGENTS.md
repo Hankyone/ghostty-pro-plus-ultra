@@ -40,8 +40,8 @@ A file for [guiding coding agents](https://agents.md/).
 
 ## Upstream Sync
 
-- This is a fork of `ghostty-org/ghostty`. Daily sync via `.github/workflows/sync-upstream.yml`.
-- `SYNC_PAT` secret is required for pushing upstream workflow file changes (GITHUB_TOKEN can't push `.github/workflows/` changes).
+- This is a fork of `ghostty-org/ghostty`. There is no scheduled sync: upstream is merged only when making a release, so the project can sit untouched in between.
+- To "update and release": merge `upstream/main` into `main`, resolve any conflicts, make a Debug build and check it launches, push, then run `scripts/release.sh`. The script also merges upstream itself, but stops if there are conflicts.
 - The `gh` CLI defaults to the parent repo for forks — always use `--repo ${{ github.repository }}` in workflows.
 
 ## Issue and PR Guidelines
